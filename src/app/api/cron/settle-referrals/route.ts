@@ -1,0 +1,28 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { settleDueReferrals } from '@/lib/referrals';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * Referral rewards become due when the refund window elapses, which usually
+ * happens with no request in flight. A scheduled sweep is what actually pays
+ * them out; settleDueReferrals is idempotent so running it often is safe.
+ *
+ * Wire it up in vercel.json (or any scheduler) with the CRON_SECRET header.
+ */
+export async function GET(request: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (!secret) {
+    return NextResponse.json({ ok: false, error: 'CRON_SECRET is not set.' }, { status: 500 });
+  }
+
+  const provided =
+    request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ??
+    request.nextUrl.searchParams.get('secret');
+  if (provided !== secret) {
+    return NextResponse.json({ ok: false }, { status: 401 });
+  }
+
+  const result = await settleDueReferrals();
+  return NextResponse.json({ ok: true, ...result });
+}
