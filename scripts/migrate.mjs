@@ -17,6 +17,9 @@ const sql = postgres(url, { max: 1, onnotice: () => {} });
 await sql`create table if not exists _migrations (
   name text primary key, applied_at timestamptz not null default now()
 )`;
+// This table lives in `public`, which Supabase exposes through PostgREST.
+// It only holds filenames, but there is no reason to publish them.
+await sql`alter table _migrations enable row level security`;
 
 const applied = new Set((await sql`select name from _migrations`).map((r) => r.name));
 const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort();
