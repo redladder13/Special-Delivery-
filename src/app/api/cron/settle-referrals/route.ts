@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
  * happens with no request in flight. A scheduled sweep is what actually pays
  * them out; settleDueReferrals is idempotent so running it often is safe.
  *
- * Wire it up in vercel.json (or any scheduler) with the CRON_SECRET header.
+ * Wired up in vercel.json to run daily; see the README for why daily rather than
+ * hourly. Any scheduler works — it just needs the CRON_SECRET header.
  */
 export async function GET(request: NextRequest) {
   const secret = process.env.CRON_SECRET;

@@ -102,9 +102,15 @@ Stripe webhook at `/api/webhooks/stripe` (`checkout.session.completed`,
 `payment_intent.succeeded`, `payment_intent.payment_failed`, `checkout.session.expired`,
 `charge.refunded`), and run `npm run db:migrate` against production.
 
-`vercel.json` schedules `/api/cron/settle-referrals` hourly. That sweep is what actually
-pays referral rewards, because they come due when a refund window elapses — usually with
-no request in flight. It is idempotent; running it often is fine.
+`vercel.json` schedules `/api/cron/settle-referrals` daily at 09:00 UTC — roughly 2am in
+Medford, so it lands well outside service hours. That sweep is what actually pays referral
+rewards, because they come due when a refund window elapses, usually with no request in
+flight. It is idempotent, so running it more often is safe.
+
+Daily rather than hourly because Vercel's Hobby plan only permits daily crons. The cost is
+payout latency: a reward becomes due 24 hours after delivery and is paid at the next
+sweep, so a referrer waits up to 24 hours beyond that. If you move to Pro, `0 * * * *`
+narrows the wait to an hour.
 
 ## Accessibility
 
