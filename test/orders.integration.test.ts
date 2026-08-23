@@ -115,15 +115,15 @@ describeDb('order flow (integration)', () => {
       }) as never,
       ctx,
     );
-    // 3 x $5.00 + 2 x $1.00 + $3.99 delivery.
-    expect(result.totalCents).toBe(1500 + 200 + 399);
+    // 3 x $5.00 + 2 x $1.00 + $5.00 delivery.
+    expect(result.totalCents).toBe(1500 + 200 + 500);
   });
 
   it('places an order, snapshots the address, and prices it server-side', async () => {
     const result = await placeOrder(request() as never, ctx);
     expect(result.orderNumber).toMatch(/^RV-[A-Z0-9]{5}$/);
-    // 3 x $5.00 + $3.99 delivery, no tax in Oregon.
-    expect(result.totalCents).toBe(1899);
+    // 3 x $5.00 + $5.00 delivery, no tax in Oregon.
+    expect(result.totalCents).toBe(2000);
 
     const [order] = await sql`select * from orders where id = ${result.orderId}`;
     expect(order.address_line1).toBe('820 Crater Lake Ave');
@@ -208,10 +208,26 @@ describeDb('order flow (integration)', () => {
     expect(count).toBe(1);
   });
 
-  it('blocks an order below the minimum', async () => {
-    await expect(
-      placeOrder(request({ cart: { signatures: [{ key: 'a', removedIngredientIds: [] }], drinks: [] } }) as never, ctx),
-    ).rejects.toThrow(/Orders start at/);
+  it('accepts a single item, because there is no order minimum', async () => {
+    const result = await placeOrder(
+      request({ cart: { signatures: [{ key: 'a', removedIngredientIds: [] }], drinks: [] } }) as never,
+      ctx,
+    );
+    // $5.00 item + $5.00 delivery.
+    expect(result.totalCents).toBe(1000);
+  });
+
+  it('still blocks below a minimum when the operator sets one', async () => {
+    await updateSettings({ min_subtotal_cents: 1500 }, 'test');
+    invalidateSettingsCache();
+    try {
+      await expect(
+        placeOrder(request({ cart: { signatures: [{ key: 'a', removedIngredientIds: [] }], drinks: [] } }) as never, ctx),
+      ).rejects.toThrow(/Orders start at/);
+    } finally {
+      await updateSettings({ min_subtotal_cents: 0 }, 'test');
+      invalidateSettingsCache();
+    }
   });
 
   it('blocks an address outside the delivery zone', async () => {
@@ -236,7 +252,7 @@ describeDb('order flow (integration)', () => {
     const coupon = await issueCoupon({ type: 'free_item', value: 1, source: 'promo' });
     const result = await placeOrder(request({ couponCode: coupon.code }) as never, ctx);
 
-    expect(result.totalCents).toBe(1899 - 500);
+    expect(result.totalCents).toBe(2000 - 500);
     const [redemption] = await sql`
       select * from coupon_redemptions where order_id = ${result.orderId}
     `;
@@ -254,7 +270,7 @@ describeDb('order flow (integration)', () => {
       request({ couponCode: coupon.code, contact: { name: 'B', phone: '+15415550999', email: 'b@example.com' } }) as never,
       ctx,
     );
-    expect(second.totalCents).toBe(1899);
+    expect(second.totalCents).toBe(2000);
   });
 
   it('walks the status flow and logs every transition with its actor', async () => {
@@ -370,7 +386,7 @@ describeDb('order flow (integration)', () => {
       );
 
       // Default welcome offer is one free item: $18.99 becomes $13.99.
-      expect(result.totalCents).toBe(1899 - 500);
+      expect(result.totalCents).toBe(2000 - 500);
 
       // It is materialised as a real coupon and redeemed, not a phantom discount.
       const [order] = await sql`select coupon_id, coupon_code, discount_cents from orders`;
@@ -394,7 +410,7 @@ describeDb('order flow (integration)', () => {
         request({ referralCode: referrer.referral_code, idempotencyKey: crypto.randomUUID() }) as never,
         ctx,
       );
-      expect(second.totalCents).toBe(1899);
+      expect(second.totalCents).toBe(2000);
     });
 
     it('does not let a customer use their own code for the welcome offer', async () => {
@@ -410,7 +426,7 @@ describeDb('order flow (integration)', () => {
         }) as never,
         ctx,
       );
-      expect(second.totalCents).toBe(1899);
+      expect(second.totalCents).toBe(2000);
     });
 
     it('prefers a typed coupon code over the referral welcome offer', async () => {
@@ -420,7 +436,7 @@ describeDb('order flow (integration)', () => {
         request({ referralCode: referrer.referral_code, couponCode: coupon.code }) as never,
         ctx,
       );
-      expect(result.totalCents).toBe(1899 - 300);
+      expect(result.totalCents).toBe(2000 - 300);
     });
 
     it('refuses a self-referral', async () => {

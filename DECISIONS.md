@@ -12,8 +12,8 @@ your unit economics. Revisit them before launch.
 | --- | --- | --- | --- |
 | Drink lineup and prices | `drinks` table | Coke, Pepsi, Mountain Dew, Dr Pepper, Sprite, Root beer, Water — $1.00 each | **Settled.** 12 oz cans, 16.9 oz water; sizes are still assumed. Change any of it in `/admin/settings`. |
 | Tipping enabled | `tips_enabled` | on, presets 15/18/20% | Tip is calculated on the **pre-discount** subtotal so a coupon never cuts the driver's tip. |
-| Delivery fee | `delivery_fee_cents`, per-zone override | $3.99 flat | Per-zone fees are supported; set one on a zone to override. |
-| Order minimum | `min_subtotal_cents`, per-zone override | $15.00 (three items) | Checkout is blocked below this with the exact shortfall shown. |
+| Delivery fee | `delivery_fee_cents`, per-zone override | **$5.00 flat — settled.** | Carries a delivery run on its own, since there is no minimum forcing a larger basket. Per-zone fees are supported; the far towns are the ones to raise first. |
+| Order minimum | `min_subtotal_cents`, per-zone override | **None — settled.** | One item is a valid order. Watch the margin on single-item runs to the far zones; a per-zone minimum is the tool if it hurts. |
 | Free delivery threshold | `free_delivery_over_cents` | 0 (disabled) | Set above 0 to enable. |
 | Distance-tiered pricing | per-zone `delivery_fee_cents` | unset | Zones are the tiering mechanism; the farther zones already carry longer ETAs. |
 | Orders per time slot | `max_orders_per_slot` | 12 per 15-minute slot | A full slot shows as full and is refused at checkout. |

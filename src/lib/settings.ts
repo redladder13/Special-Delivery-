@@ -23,9 +23,9 @@ export const SETTING_DEFAULTS = {
   tips_enabled: true, // [DECIDE]
   tip_presets_bps: [1500, 1800, 2000] as number[],
 
-  delivery_fee_cents: 399, // [DECIDE]
-  min_subtotal_cents: 1500, // [DECIDE]
-  free_delivery_over_cents: 0, // [DECIDE] 0 disables
+  delivery_fee_cents: 500,
+  min_subtotal_cents: 0, // no minimum: a single item is a valid order
+  free_delivery_over_cents: 0, // 0 disables
 
   slot_minutes: 15,
   max_orders_per_slot: 12, // [DECIDE]
