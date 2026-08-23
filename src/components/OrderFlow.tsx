@@ -154,14 +154,29 @@ export default function OrderFlow({
   }, [address]);
 
   const pricing = quote?.pricing;
-  const canSubmit =
-    !submitting &&
-    Boolean(address) &&
-    lines.length > 0 &&
-    contact.name.trim().length > 0 &&
-    contact.phone.trim().length > 0 &&
-    Boolean(pricing) &&
-    !pricing!.belowMinimum;
+
+  /**
+   * Why the Pay button is disabled, in the order the customer should fix them.
+   * A greyed-out button with no explanation is the single most confusing thing
+   * a checkout can do — the customer assumes the order did not register.
+   * null means nothing is blocking and the button is live.
+   */
+  const blockedReason: string | null = (() => {
+    if (submitting || !address || lines.length === 0 || !pricing) return null;
+    if (pricing.belowMinimum) {
+      return `Add ${formatCents(pricing.amountToMinimumCents)} more to reach our ${formatCents(
+        pricing.minSubtotalCents,
+      )} minimum.`;
+    }
+    if (contact.name.trim().length === 0) return 'Add your name below to continue.';
+    if (contact.phone.trim().length === 0) {
+      return 'Add a mobile number below — the driver may need to reach you.';
+    }
+    return null;
+  })();
+
+  const canSubmit = !submitting && Boolean(address) && lines.length > 0 &&
+    Boolean(pricing) && blockedReason === null;
 
   async function submit() {
     if (!address || submitting) return;
@@ -389,10 +404,9 @@ export default function OrderFlow({
             </dl>
 
             <div aria-live="polite">
-              {pricing.belowMinimum && (
+              {blockedReason && (
                 <p className="mt-2 text-sm text-amber-800 dark:text-amber-200">
-                  Add {formatCents(pricing.amountToMinimumCents)} more to reach our{' '}
-                  {formatCents(pricing.minSubtotalCents)} minimum.
+                  {blockedReason}
                 </p>
               )}
               {submitError && (
