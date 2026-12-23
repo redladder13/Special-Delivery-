@@ -96,8 +96,8 @@ describeDb('order flow (integration)', () => {
     expect(rows.map((r) => r.name)).toEqual([
       'Coke', 'Pepsi', 'Mountain Dew', 'Dr Pepper', 'Sprite', 'Root beer', 'Water',
     ]);
-    // Flat $1.00 across the board, water included.
-    expect(rows.every((r) => r.price_cents === 100)).toBe(true);
+    // Sodas $2.00, water $1.50.
+    expect(rows.map((r) => r.price_cents)).toEqual([200,200,200,200,200,200,150]);
   });
 
   it('adds drinks to the total at their seeded price', async () => {
@@ -115,8 +115,8 @@ describeDb('order flow (integration)', () => {
       }) as never,
       ctx,
     );
-    // 3 x $5.00 + 2 x $1.00 + $5.00 delivery.
-    expect(result.totalCents).toBe(1500 + 200 + 500);
+    // 3 x $5.00 + 2 x $2.00 + $5.00 delivery.
+    expect(result.totalCents).toBe(1500 + 400 + 500);
   });
 
   it('places an order, snapshots the address, and prices it server-side', async () => {

@@ -9,6 +9,7 @@ import { getSettings } from '@/lib/settings';
 import { contextFor, notifyOrder } from '@/lib/notify';
 import type { TemplateName } from '@/lib/notify/templates';
 import { fail, fromZodError, ok, originFrom } from '@/lib/http';
+import { stripe, stripeConfigured } from '@/lib/stripe';
 import type { OrderStatus } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
@@ -51,6 +52,17 @@ export async function POST(
   const parsed = schema.safeParse(body);
   if (!parsed.success) return fromZodError(parsed.error as z.ZodError);
 
+  // Per-transition roles: drivers deliver, kitchen cooks, only admin cancels
+  // or manually accepts (pending_payment -> received bypasses payment).
+  const ROLE_TARGETS: Record<string, string[]> = {
+    admin: ['received', 'in_kitchen', 'out_for_delivery', 'delivered', 'cancelled'],
+    kitchen: ['in_kitchen', 'out_for_delivery'],
+    driver: ['out_for_delivery', 'delivered'],
+  };
+  if (!ROLE_TARGETS[operator.role]?.includes(parsed.data.to)) {
+    return fail('Your role cannot make that change.', 'forbidden', 403);
+  }
+
   try {
     await transitionOrder({
       orderId: id,
@@ -72,17 +84,41 @@ export async function POST(
     `;
   }
 
-  if (parsed.data.to === 'cancelled') await releaseRedemption(id);
+  if (parsed.data.to === 'cancelled') {
+    await releaseRedemption(id);
+    const [paid] = await sql<{ payment_status: string; stripe_payment_intent_id: string | null }[]>`
+      select payment_status, stripe_payment_intent_id from orders where id = ${id}`;
+    if (paid?.payment_status === 'paid' && paid.stripe_payment_intent_id && stripeConfigured()) {
+      try {
+        await stripe().refunds.create(
+          { payment_intent: paid.stripe_payment_intent_id },
+          { idempotencyKey: `refund:${id}` },
+        );
+      } catch (err) {
+        console.error('[admin-cancel] refund failed:', err);
+        await sql`
+          insert into order_status_events (order_id, from_status, to_status, actor_type, note)
+          values (${id}, 'cancelled', 'cancelled', 'system',
+                  'Refund could not be issued automatically — needs manual action')`;
+      }
+    }
+  }
+  if (parsed.data.to === 'delivered') {
+    // Cash is collected at the door; mark it paid so reports/referrals count it.
+    await sql`update orders set payment_status = 'paid'
+               where id = ${id} and payment_method = 'cash' and payment_status = 'pending'`;
+  }
 
   const [order] = await sql<
     {
       id: string; order_number: string; contact_name: string | null; contact_phone: string;
       contact_email: string | null; total_cents: number;
       eta_window_start: Date | null; eta_window_end: Date | null; customer_id: string | null;
+      tracking_token: string;
     }[]
   >`
     select id, order_number, contact_name, contact_phone, contact_email, total_cents,
-           eta_window_start, eta_window_end, customer_id
+           eta_window_start, eta_window_end, customer_id, tracking_token
       from orders where id = ${id}
   `;
 

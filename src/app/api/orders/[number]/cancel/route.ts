@@ -29,14 +29,23 @@ export async function POST(
       stripe_payment_intent_id: string | null; order_number: string;
       contact_name: string | null; contact_phone: string; contact_email: string | null;
       total_cents: number; eta_window_start: Date | null; eta_window_end: Date | null;
+      tracking_token: string; customer_id: string | null;
+      stripe_checkout_session_id: string | null;
     }[]
   >`
     select id, status, payment_status, stripe_payment_intent_id, order_number,
            contact_name, contact_phone, contact_email, total_cents,
-           eta_window_start, eta_window_end
+           eta_window_start, eta_window_end, tracking_token, customer_id,
+           stripe_checkout_session_id
       from orders where order_number = ${number.toUpperCase()}
   `;
   if (!order) return fail('Order not found.', 'not_found', 404);
+  const token = request.nextUrl.searchParams.get('t');
+  const { getCurrentCustomer } = await import('@/lib/auth');
+  const customer = await getCurrentCustomer().catch(() => null);
+  if (token !== order.tracking_token && !(customer && customer.id === order.customer_id)) {
+    return fail('Order not found.', 'not_found', 404);
+  }
 
   if (!CUSTOMER_CANCELLABLE.includes(order.status)) {
     // Distinguish "already finished" from "too late to stop", so the customer
@@ -62,6 +71,12 @@ export async function POST(
     throw err;
   }
 
+  // Kill any open Stripe session so a cancelled order cannot still be paid.
+  if (order.stripe_checkout_session_id && stripeConfigured()) {
+    await stripe().checkout.sessions
+      .expire(order.stripe_checkout_session_id)
+      .catch(() => undefined);
+  }
   // Give the coupon back so a cancelled order does not burn a single-use code.
   await releaseRedemption(order.id);
 
@@ -93,6 +108,6 @@ export async function POST(
     contextFor(order, settings.business_name, originFrom(request), settings.timezone),
   );
 
-  const updated = await getTrackedOrder(number);
+  const updated = await getTrackedOrder(number, order.tracking_token);
   return ok(updated);
 }

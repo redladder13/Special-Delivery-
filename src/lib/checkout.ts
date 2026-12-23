@@ -1,5 +1,5 @@
 import 'server-only';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { sql } from './db';
 import { getSettings } from './settings';
 import { getDrinks, getIngredients } from './menu';
@@ -29,6 +29,7 @@ export interface CheckoutResult {
   totalCents: number;
   /** True when this call matched an existing order rather than creating one. */
   reused: boolean;
+  trackingToken: string;
 }
 
 export interface CheckoutContext {
@@ -60,7 +61,10 @@ export async function placeOrder(
   if (
     request.paymentMethod === 'card' &&
     !stripeConfigured() &&
-    process.env.NODE_ENV === 'production'
+    !(
+      process.env.NODE_ENV === 'development' &&
+      process.env.ALLOW_UNPAID_ORDERS === '1'
+    )
   ) {
     throw new CheckoutError(
       'Card payments are not available right now.', 'stripe_unconfigured',
@@ -80,6 +84,14 @@ export async function placeOrder(
     email: request.contact.email ?? ctx.customer?.email ?? null,
     phone: request.contact.phone,
   });
+
+  // A typed coupon that did not apply must never silently become full price.
+  if (request.couponCode && quote.couponError) {
+    throw new CheckoutError(quote.couponError, 'coupon_invalid');
+  }
+  if (quote.pricing.totalCents > 0 && quote.pricing.totalCents < 50 && request.paymentMethod === 'card') {
+    throw new CheckoutError('That discount leaves a total below the card minimum.', 'total_too_small');
+  }
 
   // 3. Guards, in the order the customer would hit them.
   if (!quote.zone?.deliverable) {
@@ -129,7 +141,7 @@ export async function placeOrder(
     const orderNumber = await generateOrderNumber(tx);
     const p = quote.pricing;
 
-    const [order] = await tx<{ id: string; order_number: string }[]>`
+    const [order] = await tx<{ id: string; order_number: string; tracking_token: string }[]>`
       insert into orders (
         order_number, customer_id, is_guest, status,
         contact_name, contact_phone, contact_email,
@@ -140,7 +152,7 @@ export async function placeOrder(
         payment_method, payment_status, idempotency_key,
         special_instructions, scheduled_for, slot_key,
         estimated_ready_at, eta_window_start, eta_window_end,
-        device_fingerprint, ip_hash
+        device_fingerprint, ip_hash, tracking_token
       ) values (
         ${orderNumber}, ${customerId}, ${!ctx.customer}, 'pending_payment',
         ${request.contact.name}, ${request.contact.phone}, ${request.contact.email ?? null},
@@ -157,10 +169,10 @@ export async function placeOrder(
         ${quote.eta ? new Date(quote.eta.readyAt) : null},
         ${quote.eta ? new Date(quote.eta.windowStart) : null},
         ${quote.eta ? new Date(quote.eta.windowEnd) : null},
-        ${request.deviceFingerprint ?? null}, ${ipHash}
+        ${request.deviceFingerprint ?? null}, ${ipHash}, ${randomBytes(24).toString('hex')}
       )
       on conflict (idempotency_key) do nothing
-      returning id, order_number
+      returning id, order_number, tracking_token
     `;
 
     // Lost the race against a concurrent identical submit; the other one wins.
@@ -274,6 +286,7 @@ export async function placeOrder(
       status: 'received',
       totalCents: quote.pricing.totalCents,
       reused: false,
+      trackingToken: created.tracking_token,
     };
   }
 
@@ -290,6 +303,18 @@ export async function placeOrder(
       status: 'received',
       totalCents: quote.pricing.totalCents,
       reused: false,
+      trackingToken: created.tracking_token,
+    };
+  }
+
+  if (quote.pricing.totalCents === 0) {
+    await sql`update orders set payment_status = 'paid' where id = ${created.id}`;
+    await markOrderAccepted(created.id, 'Fully discounted — no charge');
+    await sendConfirmation(created.id, ctx.origin);
+    return {
+      orderId: created.id, orderNumber: created.order_number, checkoutUrl: null,
+      status: 'received', totalCents: 0, reused: false,
+      trackingToken: created.tracking_token,
     };
   }
 
@@ -315,7 +340,7 @@ export async function placeOrder(
     description: describeOrder(request, settings.signature_item_name),
     customerEmail: request.contact.email ?? null,
     stripeCustomerId,
-    successUrl: `${ctx.origin}/order/${created.order_number}?paid=1`,
+    successUrl: `${ctx.origin}/order/${created.order_number}?paid=1&t=${created.tracking_token}`,
     cancelUrl: `${ctx.origin}/?cancelled=${created.order_number}`,
     idempotencyKey: request.idempotencyKey,
   });
@@ -335,6 +360,7 @@ export async function placeOrder(
     status: 'pending_payment',
     totalCents: quote.pricing.totalCents,
     reused: false,
+    trackingToken: created.tracking_token,
   };
 }
 
@@ -351,10 +377,10 @@ async function findByIdempotencyKey(
   const [row] = await sql<
     {
       id: string; order_number: string; status: string;
-      total_cents: number; stripe_checkout_session_id: string | null;
+      total_cents: number; stripe_checkout_session_id: string | null; tracking_token: string;
     }[]
   >`
-    select id, order_number, status, total_cents, stripe_checkout_session_id
+    select id, order_number, status, total_cents, stripe_checkout_session_id, tracking_token
       from orders where idempotency_key = ${key}
   `;
   if (!row) return null;
@@ -378,6 +404,7 @@ async function findByIdempotencyKey(
     checkoutUrl,
     status: row.status,
     totalCents: row.total_cents,
+    trackingToken: row.tracking_token,
   };
 }
 
@@ -402,8 +429,9 @@ async function resolveCustomer(
   const email = request.contact.email ?? null;
   const [found] = await sql<{ id: string }[]>`
     select id from customers
-     where (${email}::text is not null and email = ${email}::text)
-        or phone = ${request.contact.phone}
+     where auth_user_id is null
+       and ((${email}::text is not null and email = ${email}::text)
+        or phone = ${request.contact.phone})
      order by (email = ${email}::text) desc nulls last, created_at
      limit 1
   `;
@@ -448,11 +476,11 @@ export async function sendConfirmation(orderId: string, origin: string): Promise
       id: string; order_number: string; contact_name: string | null;
       contact_phone: string; contact_email: string | null; total_cents: number;
       eta_window_start: Date | null; eta_window_end: Date | null;
-      customer_id: string | null;
+      customer_id: string | null; tracking_token: string;
     }[]
   >`
     select id, order_number, contact_name, contact_phone, contact_email,
-           total_cents, eta_window_start, eta_window_end, customer_id
+           total_cents, eta_window_start, eta_window_end, customer_id, tracking_token
       from orders where id = ${orderId}
   `;
   if (!order) return;

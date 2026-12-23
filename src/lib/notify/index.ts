@@ -148,6 +148,7 @@ export function contextFor(
   order: {
     order_number: string; contact_name: string | null; total_cents: number;
     eta_window_start: Date | string | null; eta_window_end: Date | string | null;
+    tracking_token?: string | null;
   },
   businessName: string,
   origin: string,
@@ -164,6 +165,6 @@ export function contextFor(
     customerName: order.contact_name,
     totalCents: order.total_cents,
     etaWindow,
-    trackUrl: `${origin}/order/${order.order_number}`,
+    trackUrl: `${origin}/order/${order.order_number}${order.tracking_token ? `?t=${order.tracking_token}` : ''}`,
   };
 }

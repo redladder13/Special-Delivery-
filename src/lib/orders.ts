@@ -272,7 +272,7 @@ async function resolveAvailability(
     slotFull: currentSlotFull,
     nextOpenAt: next ? next.start.toISOString() : null,
     schedulingEnabled: settings.scheduling_enabled,
-    slots: slots.slice(0, 96).map((s) => ({
+    slots: slots.slice(0, 500).map((s) => ({
       ...s,
       full: countFor(s.slotKey) >= settings.max_orders_per_slot,
     })),

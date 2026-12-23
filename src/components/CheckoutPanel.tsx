@@ -184,7 +184,7 @@ export default function CheckoutPanel({
         <p id="coupon-status" aria-live="polite" className="mt-1 text-sm">
           {quote?.couponError ? (
             <span className="text-red-700 dark:text-red-300">{quote.couponError}</span>
-          ) : quote?.pricing.appliedCouponCode ? (
+          ) : quote?.pricing?.appliedCouponCode ? (
             <span className="text-green-700 dark:text-green-300">
               {quote.pricing.appliedCouponCode} applied — {formatCents(quote.pricing.discountCents)} off
             </span>

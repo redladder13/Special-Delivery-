@@ -42,9 +42,19 @@ export interface TrackedOrder {
   }[];
 }
 
-export async function getTrackedOrder(orderNumber: string): Promise<TrackedOrder | null> {
-  const [order] = await sql<TrackedOrder[]>`
-    select o.*, coalesce(
+export async function getTrackedOrder(
+  orderNumber: string,
+  token?: string | null,
+  customerId?: string | null,
+): Promise<TrackedOrder | null> {
+  const [order] = await sql<(TrackedOrder & { tracking_token: string; customer_id: string | null })[]>`
+    select o.id, o.order_number, o.status, o.payment_status, o.payment_method,
+           o.contact_name, o.contact_email, o.address_line1, o.address_line2,
+           o.address_city, o.address_postal, o.delivery_notes, o.subtotal_cents,
+           o.discount_cents, o.delivery_fee_cents, o.tax_cents, o.tip_cents,
+           o.total_cents, o.coupon_code, o.special_instructions,
+           o.eta_window_start, o.eta_window_end, o.scheduled_for, o.created_at,
+           o.tracking_token, o.customer_id, coalesce(
       (
         select json_agg(item order by item->>'position')
           from (
@@ -66,19 +76,28 @@ export async function getTrackedOrder(orderNumber: string): Promise<TrackedOrder
       from orders o
      where o.order_number = ${orderNumber.toUpperCase()}
   `;
-  return order ?? null;
+  if (!order) return null;
+  // Order numbers are short and guessable; the token (or account ownership)
+  // is the credential. Never serialize token/customer_id to the client.
+  const { tracking_token, customer_id, ...safe } = order;
+  if (token && token === tracking_token) return safe;
+  if (customerId && customer_id && customerId === customer_id) return safe;
+  return null;
 }
 
 export default async function OrderPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ number: string }>;
+  searchParams: Promise<{ t?: string }>;
 }) {
   const { number } = await params;
-  const [order, settings, customer] = await Promise.all([
-    getTrackedOrder(number),
+  const { t } = await searchParams;
+  const customer = await getCurrentCustomer().catch(() => null);
+  const [order, settings] = await Promise.all([
+    getTrackedOrder(number, t ?? null, customer?.id ?? null),
     getSettings(),
-    getCurrentCustomer().catch(() => null),
   ]);
   if (!order) notFound();
 
@@ -89,6 +108,7 @@ export default async function OrderPage({
       timezone={settings.timezone}
       refundWindowHours={settings.refund_window_hours}
       offerAccount={!customer && Boolean(order.contact_email)}
+      trackingToken={t ?? null}
     />
   );
 }

@@ -18,6 +18,7 @@ export default function OrderTracker({
   timezone,
   refundWindowHours,
   offerAccount,
+  trackingToken,
 }: {
   order: TrackedOrder;
   businessName: string;
@@ -25,6 +26,7 @@ export default function OrderTracker({
   refundWindowHours: number;
   /** True for a guest order placed by someone with no account yet. */
   offerAccount: boolean;
+  trackingToken: string | null;
 }) {
   const [order, setOrder] = useState(initial);
   const [cancelling, setCancelling] = useState(false);
@@ -36,7 +38,7 @@ export default function OrderTracker({
     if (terminal) return;
     const timer = setInterval(async () => {
       try {
-        const res = await fetch(`/api/orders/${order.order_number}`, { cache: 'no-store' });
+        const res = await fetch(`/api/orders/${order.order_number}${trackingToken ? `?t=${trackingToken}` : ''}`, { cache: 'no-store' });
         const json = await res.json();
         if (json.ok) setOrder(json.data);
       } catch {
@@ -44,7 +46,7 @@ export default function OrderTracker({
       }
     }, 10_000);
     return () => clearInterval(timer);
-  }, [order.order_number, terminal]);
+  }, [order.order_number, terminal, trackingToken]);
 
   // Cancellation is the customer's only while the food has not been started.
   // After that they are routed to the operator instead of being stonewalled.
@@ -55,7 +57,7 @@ export default function OrderTracker({
     setCancelling(true);
     setCancelError(null);
     try {
-      const res = await fetch(`/api/orders/${order.order_number}/cancel`, { method: 'POST' });
+      const res = await fetch(`/api/orders/${order.order_number}/cancel${trackingToken ? `?t=${trackingToken}` : ''}`, { method: 'POST' });
       const json = await res.json();
       if (!json.ok) setCancelError(json.error?.message ?? 'Could not cancel that order.');
       else setOrder(json.data);

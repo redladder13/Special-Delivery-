@@ -37,8 +37,19 @@ export async function saveSettings(form: FormData) {
   const operator = await requireOperator(['admin']);
 
   const patch: Partial<Record<SettingKey, unknown>> = {};
+  const RANGES: Partial<Record<SettingKey, [number, number]>> = {
+    signature_item_price_cents: [0, 100000], delivery_fee_cents: [0, 100000],
+    min_subtotal_cents: [0, 100000], free_delivery_over_cents: [0, 1000000],
+    tax_rate_bps: [0, 3000], max_orders_per_slot: [1, 200],
+    slot_minutes: [5, 120], prep_minutes: [0, 240],
+    default_eta_minutes: [0, 480], max_radius_miles: [0, 100],
+    coupon_expiry_days: [1, 3650], refund_window_hours: [0, 720],
+    referral_rewards_per_day: [0, 1000], scheduling_horizon_days: [1, 14],
+  };
   const setNumber = (key: SettingKey, value: number | null) => {
-    if (value != null) patch[key] = value;
+    if (value == null) return;
+    const range = RANGES[key];
+    patch[key] = range ? Math.min(range[1], Math.max(range[0], value)) : value;
   };
 
   setNumber('signature_item_price_cents', dollarsToCents(form, 'item_price'));

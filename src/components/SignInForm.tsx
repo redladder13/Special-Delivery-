@@ -29,7 +29,7 @@ export default function SignInForm({ next }: { next: string }) {
       if (mode === 'link') {
         const { error } = await supabase.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: `${window.location.origin}${next}` },
+          options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}` },
         });
         setMessage(
           error
@@ -39,10 +39,20 @@ export default function SignInForm({ next }: { next: string }) {
         return;
       }
 
-      const { error } = isSignUp
-        ? await supabase.auth.signUp({ email, password })
-        : await supabase.auth.signInWithPassword({ email, password });
-
+      if (isSignUp) {
+        const { data, error } = await supabase.auth.signUp({
+          email, password,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+          },
+        });
+        if (error) setMessage({ kind: 'error', text: error.message });
+        else if (!data.session)
+          setMessage({ kind: 'info', text: 'Check your email to confirm your account, then sign in.' });
+        else window.location.href = next;
+        return;
+      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setMessage({ kind: 'error', text: error.message });
       else window.location.href = next;
     } catch {

@@ -98,8 +98,12 @@ export default async function TicketPage({
       </p>
       <p className="text-center text-base font-black">
         {order.payment_method === 'cash'
-          ? `COLLECT ${formatCents(order.total_cents)} CASH`
-          : 'PAID ONLINE'}
+          ? order.payment_status === 'paid'
+            ? 'CASH COLLECTED'
+            : `COLLECT ${formatCents(order.total_cents)} CASH`
+          : order.payment_status === 'paid'
+            ? 'PAID ONLINE'
+            : `NOT PAID (${order.payment_status.toUpperCase()})`}
       </p>
     </div>
   );

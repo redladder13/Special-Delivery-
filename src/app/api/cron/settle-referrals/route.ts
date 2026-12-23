@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import { settleDueReferrals } from '@/lib/referrals';
 
 export const dynamic = 'force-dynamic';
@@ -18,9 +19,10 @@ export async function GET(request: NextRequest) {
   }
 
   const provided =
-    request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ??
-    request.nextUrl.searchParams.get('secret');
-  if (provided !== secret) {
+    request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
+  const a = Buffer.from(provided);
+  const b = Buffer.from(secret);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 

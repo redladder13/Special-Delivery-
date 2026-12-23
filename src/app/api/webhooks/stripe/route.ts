@@ -107,17 +107,37 @@ async function onPaymentSucceeded(intent: Stripe.PaymentIntent, origin: string) 
 
 /** Idempotent: the first call flips the order, later retries no-op. */
 async function markPaid(orderId: string, paymentIntentId: string | null, origin: string) {
-  const [updated] = await sql<{ id: string }[]>`
+  const [order] = await sql<{ status: string; payment_status: string }[]>`
+    select status, payment_status from orders where id = ${orderId}`;
+  if (!order) return;
+  if (order.payment_status === 'refunded' || order.payment_status === 'partially_refunded') return;
+
+  if (order.status === 'cancelled') {
+    // Paid after cancellation: refund automatically, never cook it.
+    if (paymentIntentId) {
+      await stripe().refunds.create(
+        { payment_intent: paymentIntentId },
+        { idempotencyKey: `refund:${orderId}` },
+      ).catch((err) => console.error('[webhook] paid-after-cancel refund failed:', err));
+    }
+    await sql`update orders set payment_status = 'refunded',
+                stripe_payment_intent_id = coalesce(${paymentIntentId}, stripe_payment_intent_id)
+               where id = ${orderId}`;
+    return;
+  }
+
+  await sql`
     update orders
        set payment_status = 'paid',
            stripe_payment_intent_id = coalesce(${paymentIntentId}, stripe_payment_intent_id)
-     where id = ${orderId} and payment_status <> 'paid'
-    returning id
-  `;
-  if (!updated) return;
-
-  await markOrderAccepted(orderId, 'Payment confirmed by Stripe');
-  await sendConfirmation(orderId, origin);
+     where id = ${orderId} and payment_status <> 'paid'`;
+  // Drive acceptance on every delivery of the event: if a prior attempt died
+  // after flipping payment_status, this retry still gets it on the board.
+  // transitionOrder no-ops when already past pending_payment.
+  if (order.status === 'pending_payment') {
+    await markOrderAccepted(orderId, 'Payment confirmed by Stripe');
+    await sendConfirmation(orderId, origin);
+  }
 }
 
 async function onPaymentFailed(intent: Stripe.PaymentIntent) {
@@ -132,7 +152,8 @@ async function onPaymentFailed(intent: Stripe.PaymentIntent) {
 
   // The order stays in pending_payment so the customer can retry the same
   // order rather than rebuilding it; only the reason is recorded.
-  await sql`update orders set payment_status = 'failed' where id = ${target}`;
+  await sql`update orders set payment_status = 'failed'
+             where id = ${target} and payment_status in ('pending', 'failed')`;
   await sql`
     insert into order_status_events (order_id, from_status, to_status, actor_type, note)
     values (${target}, 'pending_payment', 'pending_payment', 'system',
@@ -150,11 +171,13 @@ async function onSessionExpired(session: Stripe.Checkout.Session) {
   if (!order || order.status !== 'pending_payment') return;
 
   // Free the pacing slot and release any coupon the abandoned order was holding.
-  await sql`
+  const [cancelled] = await sql<{ id: string }[]>`
     update orders set status = 'cancelled', cancelled_at = now(),
                       cancel_reason = 'Checkout expired without payment'
      where id = ${orderId} and status = 'pending_payment'
+    returning id
   `;
+  if (!cancelled) return; // payment landed first; do not release its coupon
   await sql`
     insert into order_status_events (order_id, from_status, to_status, actor_type, note)
     values (${orderId}, 'pending_payment', 'cancelled', 'system', 'Stripe checkout session expired')
@@ -180,7 +203,7 @@ async function onRefunded(charge: Stripe.Charge, origin: string) {
              else 'partially_refunded' end
      where stripe_payment_intent_id = ${intentId}
     returning id, order_number, contact_name, contact_phone, contact_email,
-              total_cents, eta_window_start, eta_window_end
+              total_cents, eta_window_start, eta_window_end, tracking_token
   `;
   if (!order) return;
 

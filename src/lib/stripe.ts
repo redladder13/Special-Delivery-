@@ -19,7 +19,11 @@ export function stripe(): Stripe {
 }
 
 export function stripeConfigured(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY);
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return false;
+  // A test key in production charges nothing real; treat as unconfigured.
+  if (process.env.NODE_ENV === 'production' && !key.startsWith('sk_live_')) return false;
+  return true;
 }
 
 /** One line item for the whole order. Stripe shows our own breakdown on the
@@ -58,7 +62,10 @@ export async function createCheckoutSession(args: CheckoutArgs): Promise<Stripe.
         ? { customer: args.stripeCustomerId }
         : { customer_creation: 'always' as const, customer_email: args.customerEmail ?? undefined }),
       // Saves the card against the Customer so it is offered on the next order.
-      payment_intent_data: { setup_future_usage: 'off_session' },
+      payment_intent_data: {
+        setup_future_usage: 'off_session',
+        metadata: { order_id: args.orderId, order_number: args.orderNumber },
+      },
       client_reference_id: args.orderId,
       metadata: { order_id: args.orderId, order_number: args.orderNumber },
       success_url: args.successUrl,

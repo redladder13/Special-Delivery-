@@ -18,7 +18,10 @@ export function fromZodError(error: ZodError) {
 /** Public origin for links we hand to Stripe, SMS and email. */
 export function originFrom(request: Request): string {
   const configured = process.env.NEXT_PUBLIC_SITE_URL;
-  if (configured) return configured.replace(/\/$/, '');
+  // A copied .env.example must not send production customers to localhost.
+  if (configured && !(process.env.NODE_ENV === 'production' && /localhost|127\.0\.0\.1/.test(configured))) {
+    return configured.replace(/\/$/, '');
+  }
   const url = new URL(request.url);
   return `${url.protocol}//${url.host}`;
 }

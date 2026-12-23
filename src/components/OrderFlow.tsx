@@ -88,8 +88,10 @@ export default function OrderFlow({
         scheduledFor,
         paymentMethod,
         instructions,
+        contact,
+        deliveryNotes,
       }),
-    [lines, drinkQuantities, address, couponCode, tipBps, customTipCents, scheduledFor, paymentMethod, instructions],
+    [lines, drinkQuantities, address, couponCode, tipBps, customTipCents, scheduledFor, paymentMethod, instructions, contact, deliveryNotes],
   );
   const idempotencyKeyRef = useRef<{ signature: string; key: string } | null>(null);
   const idempotencyKey = useMemo(() => {
@@ -226,7 +228,7 @@ export default function OrderFlow({
         window.location.href = json.data.checkoutUrl;
         return;
       }
-      window.location.href = `/order/${json.data.orderNumber}`;
+      window.location.href = `/order/${json.data.orderNumber}?t=${json.data.trackingToken}`;
     } catch {
       setSubmitError('Network problem — your order was not placed. Please try again.');
     } finally {

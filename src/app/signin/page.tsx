@@ -8,7 +8,8 @@ export default async function SignInPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = await searchParams;
-  const next = typeof params.next === 'string' ? params.next : '/account';
+  const rawNext = typeof params.next === 'string' ? params.next : '/account';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/account';
   const configured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
   );
