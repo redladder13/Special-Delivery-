@@ -1,5 +1,6 @@
 import 'server-only';
 import Stripe from 'stripe';
+import { stripeKeyUsable } from './stripe-keys';
 
 /**
  * Stripe is the only thing that ever sees card data. We use Checkout Sessions,
@@ -19,11 +20,10 @@ export function stripe(): Stripe {
 }
 
 export function stripeConfigured(): boolean {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) return false;
   // A test key in production charges nothing real; treat as unconfigured.
-  if (process.env.NODE_ENV === 'production' && !key.startsWith('sk_live_')) return false;
-  return true;
+  // Live keys are sk_live_ (classic) or rk_live_ (full-access restricted key,
+  // which is what Stripe's dashboard now creates for new accounts).
+  return stripeKeyUsable(process.env.STRIPE_SECRET_KEY, process.env.NODE_ENV);
 }
 
 /** One line item for the whole order. Stripe shows our own breakdown on the

@@ -17,7 +17,11 @@ Required:
 - [ ] `ADMIN_BOOTSTRAP_EMAILS` — your email (comma-separated); remove after operators exist
 - [ ] `ADMIN_PASSWORD` — staff admin passcode (sign in at `/signin` → "Staff admin";
       works even if Supabase Auth is down; rotating it signs out all admins)
-- [ ] `STRIPE_SECRET_KEY` — must be `sk_live_...` in production (test keys are refused)
+- [ ] `STRIPE_SECRET_KEY` — live key in production: `sk_live_...` (classic) or
+      `rk_live_...` (full-access restricted key — what Stripe's dashboard now
+      creates via Developers → API keys → Create secret key → "I'm building
+      my own integration" → Full access). Test keys (`sk_test_`/`rk_test_`)
+      are refused in production.
 - [ ] `STRIPE_WEBHOOK_SECRET` — from the webhook endpoint in step 4 (orders stay
       `pending_payment` and invisible to the kitchen without it)
 - [ ] `NEXT_PUBLIC_SITE_URL` — real https origin, NOT localhost
