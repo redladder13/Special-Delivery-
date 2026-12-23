@@ -34,10 +34,11 @@ Never set `ALLOW_UNPAID_ORDERS` in production — it is a local-dev switch only.
 ```bash
 DATABASE_URL=<pooler-url> npm run db:migrate
 ```
-- [ ] Applies `db/migrations/0001`–`0008` in order (schema, seed menu/zones/hours,
+- [ ] Applies `db/migrations/0001`–`0009` in order (schema, seed menu/zones/hours,
       drink lineup/prices, tracking tokens). Safe to re-run; applied files are skipped.
-- [ ] Verify seed: signature item $5, Coke/Pepsi/Mountain Dew/Dr Pepper/Sprite/
-      Root beer $2, Water $1.50, delivery $5, no minimum.
+- [ ] Verify seed: signature item $5 (tortilla, BBQ sauce, mozzarella, cheddar,
+      chicken, bacon, pineapple, red onion), Coke/Mountain Dew/Dr Pepper/Sprite
+      $2, Water $1.50, delivery $5, no minimum.
 
 ## 4. Supabase Auth settings
 - [ ] Authentication → Providers → Email: **Confirm email ON** (guest order

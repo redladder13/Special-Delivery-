@@ -83,7 +83,9 @@ describeDb('order flow (integration)', () => {
       'Mozzarella cheese',
       'Medium cheddar cheese',
       'Shredded chicken',
+      'Bacon',
       'Pineapple',
+      'Red onion',
     ]);
     // Only the tortilla is fixed; everything else can come off.
     expect(rows.filter((r) => !r.is_removable).map((r) => r.name)).toEqual(['8" flour tortilla']);
@@ -94,10 +96,10 @@ describeDb('order flow (integration)', () => {
       select name, price_cents from drinks where active order by sort_order
     `;
     expect(rows.map((r) => r.name)).toEqual([
-      'Coke', 'Pepsi', 'Mountain Dew', 'Dr Pepper', 'Sprite', 'Root beer', 'Water',
+      'Coke', 'Mountain Dew', 'Dr Pepper', 'Sprite', 'Water',
     ]);
     // Sodas $2.00, water $1.50.
-    expect(rows.map((r) => r.price_cents)).toEqual([200,200,200,200,200,200,150]);
+    expect(rows.map((r) => r.price_cents)).toEqual([200,200,200,200,150]);
   });
 
   it('adds drinks to the total at their seeded price', async () => {
