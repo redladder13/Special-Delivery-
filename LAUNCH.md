@@ -15,6 +15,8 @@ Required:
 - [ ] `DATABASE_URL` — Supabase transaction-pooler URL
 - [ ] `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - [ ] `ADMIN_BOOTSTRAP_EMAILS` — your email (comma-separated); remove after operators exist
+- [ ] `ADMIN_PASSWORD` — staff admin passcode (sign in at `/signin` → "Staff admin";
+      works even if Supabase Auth is down; rotating it signs out all admins)
 - [ ] `STRIPE_SECRET_KEY` — must be `sk_live_...` in production (test keys are refused)
 - [ ] `STRIPE_WEBHOOK_SECRET` — from the webhook endpoint in step 4 (orders stay
       `pending_payment` and invisible to the kitchen without it)
@@ -59,7 +61,8 @@ DATABASE_URL=<pooler-url> npm run db:migrate
 - [ ] Point your domain at the Vercel project; update `NEXT_PUBLIC_SITE_URL` + Supabase URLs
 
 ## 7. Admin bootstrap
-- [ ] Sign in at `/signin` with an `ADMIN_BOOTSTRAP_EMAILS` address
+- [ ] Sign in at `/signin` → "Staff admin" with the `ADMIN_PASSWORD` passcode
+      (or with an `ADMIN_BOOTSTRAP_EMAILS` Supabase account)
 - [ ] Open `/admin` — you are admin. Add staff rows to the `operators` table
       (`admin` / `kitchen` / `driver`) in Supabase, then clear `ADMIN_BOOTSTRAP_EMAILS`
 - [ ] In `/admin/settings`: business/dish name + blurb, hours, delivery zones on/off,

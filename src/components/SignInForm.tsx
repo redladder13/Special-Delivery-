@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { createBrowserClient } from '@supabase/ssr';
+import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase-env';
 
 /** Email + password, with a magic link as the no-password path. Both are
  *  Supabase Auth; the session cookie is what the server reads. */
@@ -14,10 +15,7 @@ export default function SignInForm({ next }: { next: string }) {
   const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null);
 
   function client() {
-    return createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    );
+    return createBrowserClient(supabaseUrl()!, supabaseAnonKey()!);
   }
 
   async function submit(event: React.FormEvent) {

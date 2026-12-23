@@ -2,6 +2,8 @@ import 'server-only';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { sql } from './db';
+import { ADMIN_COOKIE, verifyAdminToken } from './admin-passcode';
+import { supabaseAnonKey, supabaseUrl } from './supabase-env';
 
 /**
  * Sessions come from Supabase Auth (email + password and magic link). The
@@ -11,8 +13,8 @@ import { sql } from './db';
 
 export async function supabaseServer() {
   const store = await cookies();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = supabaseUrl();
+  const key = supabaseAnonKey();
   if (!url || !key) return null;
 
   return createServerClient(url, key, {
@@ -38,9 +40,15 @@ export interface SessionUser {
 export async function getSessionUser(): Promise<SessionUser | null> {
   const supabase = await supabaseServer();
   if (!supabase) return null;
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user?.email) return null;
-  return { authUserId: data.user.id, email: data.user.email };
+  try {
+    const { data, error } = await supabase.auth.getUser();
+    if (error || !data.user?.email) return null;
+    return { authUserId: data.user.id, email: data.user.email };
+  } catch {
+    // Auth backend unreachable (bad URL/key, project paused). Treat as signed
+    // out instead of crashing every page that asks who this is.
+    return null;
+  }
 }
 
 export interface CurrentCustomer {
@@ -109,6 +117,14 @@ export interface Operator {
  * with no `operators` row, so the first admin can get in on a fresh install.
  */
 export async function getOperator(): Promise<Operator | null> {
+  // Passcode session first: it works even when Supabase Auth is down.
+  const store = await cookies();
+  if (verifyAdminToken(store.get(ADMIN_COOKIE)?.value)) {
+    const email =
+      (process.env.ADMIN_BOOTSTRAP_EMAILS ?? '').split(',')[0]?.trim() || 'admin';
+    return { id: 'passcode', email, name: 'Admin', role: 'admin' };
+  }
+
   const user = await getSessionUser();
   if (!user) return null;
 

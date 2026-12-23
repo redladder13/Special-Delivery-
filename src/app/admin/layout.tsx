@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import AdminSignOut from '@/components/AdminSignOut';
 import { getOperator } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +34,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <span className="ml-auto shrink-0 pl-3 text-xs text-stone-500 dark:text-stone-400">
             {operator.email}
           </span>
+          <AdminSignOut />
         </nav>
       </header>
       <main id="main">{children}</main>

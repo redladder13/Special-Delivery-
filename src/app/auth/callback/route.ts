@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { supabaseAnonKey, supabaseUrl } from '@/lib/supabase-env';
 
 /** Exchanges the Supabase magic-link / sign-up confirmation code for a session. */
 export async function GET(request: NextRequest) {
   const code = request.nextUrl.searchParams.get('code');
   const rawNext = request.nextUrl.searchParams.get('next') ?? '/account';
   const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/account';
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const url = supabaseUrl();
+  const key = supabaseAnonKey();
   if (code && url && key) {
     const cookieStore = await cookies();
     const supabase = createServerClient(url, key, {

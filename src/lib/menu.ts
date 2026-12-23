@@ -1,9 +1,11 @@
 import 'server-only';
 import { sql } from './db';
+import { ensureMenuSync } from './menu-sync';
 import type { Drink, Ingredient, Zone } from './types';
 import type { DayHours } from './hours';
 
 export async function getIngredients(): Promise<Ingredient[]> {
+  await ensureMenuSync();
   return sql<Ingredient[]>`
     select id, name, description, is_removable, is_allergen, allergen_note, sort_order
       from ingredients where active = true order by sort_order, name
@@ -11,6 +13,7 @@ export async function getIngredients(): Promise<Ingredient[]> {
 }
 
 export async function getDrinks(includeOutOfStock = true): Promise<Drink[]> {
+  await ensureMenuSync();
   return includeOutOfStock
     ? sql<Drink[]>`
         select id, name, size, price_cents, in_stock, sort_order
